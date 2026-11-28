@@ -1039,6 +1039,10 @@ func (s *bunStorage) SearchStatuses(ctx context.Context, query string, accountID
 	if query == "" {
 		return []*models.Status{}, nil
 	}
+	// Fork: answer from the full-text index when it can (status_search.go).
+	if found, ok, err := s.searchStatusesIndexed(ctx, query, accountID, viewerID, offset, limit); ok {
+		return found, err
+	}
 	like := "%" + likeEscape(strings.ToLower(query)) + "%"
 
 	var statuses []*models.Status

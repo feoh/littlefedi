@@ -70,6 +70,16 @@ replace the tree on `upstream` with its contents, commit and tag it, and merge
   and `/api/v1/accounts/familiar_followers`, which Mastodon for iOS uses.
 - The OAuth consent page also answers at `/oauth/authorize/`, with a
   trailing slash, which is the URL toot opens. Mastodon accepts both.
+- Status search (web UI and client API) uses a full-text index on SQLite, so
+  it takes milliseconds rather than reading every stored status; a search
+  with few matches on a million statuses took minutes. It still matches any
+  substring, ignoring case, but only of the text a reader sees: markup and
+  link targets no longer match, while a phrase that spans formatting now
+  does. Queries under three characters, PostgreSQL, and an existing database
+  until a background job has indexed its statuses (logged at startup) keep
+  the old scan. For 1.2 million statuses the index takes about 550 MB. The
+  app registers an SQL function the index needs, so the `sqlite3` shell can
+  read and delete statuses but not insert or edit them.
 - The instance documents carry every media limit Mastodon's apps require
   (without them Mastodon for iOS cannot load notifications), and
   `image_matrix_limit` is a pixel count, as in Mastodon.

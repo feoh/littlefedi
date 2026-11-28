@@ -317,6 +317,14 @@ func main() {
 		os.Exit(1)
 	}
 	slog.Info("database migrations complete")
+	// Fork: index pre-existing statuses for search without delaying startup.
+	if indexer, ok := rawStore.(interface{ BackfillStatusSearch(context.Context) error }); ok {
+		go func() {
+			if err := indexer.BackfillStatusSearch(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("status search backfill stopped; search uses the slow scan until a restart finishes it", "error", err)
+			}
+		}()
+	}
 	if emailMailer == nil {
 		slog.Warn("database email alerts disabled: SMTP is not configured")
 	} else {

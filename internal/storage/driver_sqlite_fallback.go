@@ -34,7 +34,15 @@ const (
 type memoryLimitedSQLiteConnector struct{ driver.Connector }
 
 func (c memoryLimitedSQLiteConnector) Connect(ctx context.Context) (driver.Conn, error) {
-	return c.Connector.Connect(sqlite3.WithMaxMemory(ctx, sqliteConnectionMemoryLimitBytes))
+	conn, err := c.Connector.Connect(sqlite3.WithMaxMemory(ctx, sqliteConnectionMemoryLimitBytes))
+	if err != nil {
+		return nil, err
+	}
+	if err := registerStatusSearchFunction(conn); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return conn, nil
 }
 
 func openStorageDB(dsn string) (*sql.DB, *bun.DB, string, error) {
