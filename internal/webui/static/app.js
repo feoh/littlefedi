@@ -37,6 +37,45 @@
 			document.addEventListener('htmx:afterSettle', apply);
 		})();
 
+		// Fork: autosaved composer drafts (composerState.initDraft). Drafts
+		// older than this are dropped, so abandoned ones do not pile up.
+		const composerDraftPrefix = 'littlefedi.composer.draft.v1:';
+		const composerDraftMaxAge = 3 * 24 * 60 * 60 * 1000;
+
+		function readComposerDraft(key) {
+			try {
+				const draft = JSON.parse(localStorage.getItem(key) || 'null');
+				if (draft && typeof draft === 'object' && Date.now() - (draft.savedAt || 0) < composerDraftMaxAge) return draft;
+				localStorage.removeItem(key);
+			} catch (_) {}
+			return null;
+		}
+
+		(function() {
+			try {
+				const keys = [];
+				for (let index = 0; index < localStorage.length; index++) {
+					const key = localStorage.key(index);
+					if (key && key.startsWith(composerDraftPrefix)) keys.push(key);
+				}
+				keys.forEach(readComposerDraft);
+			} catch (_) {}
+
+			// A post that went through (htmx follows the redirect, so a
+			// replayed retry counts too) clears its draft. This has to happen
+			// before the swap: the page swapped in has a composer for the same
+			// draft, which would restore it. For a boosted form the event's
+			// elt is the body; requestConfig.elt is the form. A failed post
+			// keeps the draft.
+			document.addEventListener('htmx:beforeSwap', function(event) {
+				const detail = event.detail || {};
+				const form = detail.requestConfig && detail.requestConfig.elt;
+				if (!form || !form.matches || !form.matches('form[data-draft-key]')) return;
+				if (!detail.xhr || detail.xhr.status < 200 || detail.xhr.status >= 300) return;
+				try { localStorage.removeItem(composerDraftPrefix + form.dataset.draftKey); } catch (_) {}
+			});
+		})();
+
 		document.addEventListener('alpine:init', function() {
 			Alpine.data('composerState', function() {
 	            return {
@@ -88,11 +127,15 @@
 	                _emojiSearchTimer: null,
 	                _emojiSearchController: null,
 	                _emojiSearchId: 0,
+	                _draftKey: '',
+	                _draftTimer: null,
+	                _draftDefaults: null,
+	                _draftPageHide: null,
 
 	                init() {
 					const data = this.$root.dataset;
 					const initialText = data.initialText || '';
-					const initialHTML = data.initialHtml || '';
+					let initialHTML = data.initialHtml || '';
 					const replyMention = data.replyMention || '';
 					this.text = initialText || (replyMention ? replyMention + ' ' : '');
 					this.markdownEnabled = !!data.initialMarkdown;
@@ -116,6 +159,10 @@
 					for (let index = 0; index < this.maxMedia; index++) this.mediaAlt[index] = '';
 					this.spoilerText = this.$root.elements.spoiler_text ? this.$root.elements.spoiler_text.value : '';
 					this.sensitive = !!(this.$root.elements.sensitive && this.$root.elements.sensitive.checked);
+					// Fork: bring back what was being written here before a
+					// reload, a failed post or a navigation.
+					const restoredHTML = this.initDraft(data.draftKey);
+					if (restoredHTML) initialHTML = restoredHTML;
 					this._selectionListener = () => this.saveSelection();
 					document.addEventListener('selectionchange', this._selectionListener);
 					// A file that misses the composer by a few pixels would make
@@ -153,6 +200,9 @@
                 },
 
 				destroy() {
+					// Navigating away (a boosted swap) must not lose the last keystrokes.
+					if (this._draftTimer) this.saveDraft();
+					if (this._draftPageHide) window.removeEventListener('pagehide', this._draftPageHide);
 					if (this._selectionListener) document.removeEventListener('selectionchange', this._selectionListener);
 					if (this._pageDrop) {
 						window.removeEventListener('dragover', this._pageDrop);
@@ -275,6 +325,9 @@
 
 				prepareComposerSubmit(event) {
 					this.editorError = '';
+					// Saved now, so a failed post keeps it; cleared once the
+					// post succeeds (the htmx:afterRequest listener below).
+					this.saveDraft();
 					if (this.editableMode() === 'wysiwyg') {
 						const html = this.$refs.visual ? this.$refs.visual.innerHTML : this.visualHTML;
 						if (new Blob([html]).size > 1048576) {
@@ -313,6 +366,64 @@
 
 				rememberMode(mode) {
 					try { localStorage.setItem('littlefedi.composer.mode.v1', mode); } catch (_) {}
+				},
+
+				// Fork: autosaved drafts. Each composer with a data-draft-key
+				// (account and context: new post, reply to or quote of a status)
+				// keeps its text, visual editor HTML, content warning and
+				// visibility in localStorage while you type. Restores them on
+				// init and returns visual-editor HTML for init to load, if any.
+				initDraft(key) {
+					if (!key) return '';
+					this._draftKey = composerDraftPrefix + key;
+					this._draftDefaults = {text: this.text, spoilerText: this.spoilerText};
+					let html = '';
+					const draft = readComposerDraft(this._draftKey);
+					if (draft) {
+						if (draft.mode === 'wysiwyg' && this.visualSupported && draft.html) {
+							this.mode = this.previousMode = 'wysiwyg';
+							html = draft.html;
+						} else if (draft.mode === 'plain' || draft.mode === 'markdown') {
+							this.mode = this.previousMode = draft.mode;
+						}
+						this.markdownEnabled = this.mode !== 'plain';
+						if (typeof draft.text === 'string') this.text = draft.text;
+						if (typeof draft.spoilerText === 'string') this.spoilerText = draft.spoilerText;
+						if (draft.visibility) this.visibility = draft.visibility;
+						this.expanded = true;
+					}
+					const schedule = () => this.scheduleDraftSave();
+					['text', 'visualHTML', 'spoilerText', 'visibility', 'mode'].forEach(field => this.$watch(field, schedule));
+					this._draftPageHide = () => { if (this._draftTimer) this.saveDraft(); };
+					window.addEventListener('pagehide', this._draftPageHide);
+					return html;
+				},
+
+				scheduleDraftSave() {
+					if (!this._draftKey) return;
+					clearTimeout(this._draftTimer);
+					this._draftTimer = setTimeout(() => this.saveDraft(), 400);
+				},
+
+				saveDraft() {
+					clearTimeout(this._draftTimer);
+					this._draftTimer = null;
+					if (!this._draftKey) return;
+					const mode = this.editableMode();
+					const html = mode === 'wysiwyg' ? (this.$refs.visual ? this.$refs.visual.innerHTML : this.visualHTML) : '';
+					const visualText = mode === 'wysiwyg' && this.$refs.visual ? this.$refs.visual.innerText.trim() : '';
+					const untouched = (mode === 'wysiwyg' ? !visualText : this.text.trim() === this._draftDefaults.text.trim()) &&
+						this.spoilerText === this._draftDefaults.spoilerText;
+					try {
+						if (untouched) {
+							localStorage.removeItem(this._draftKey);
+						} else {
+							localStorage.setItem(this._draftKey, JSON.stringify({
+								text: this.text, html: html, mode: mode,
+								spoilerText: this.spoilerText, visibility: this.visibility, savedAt: Date.now(),
+							}));
+						}
+					} catch (_) {}
 				},
 
 				async setMode(next) {

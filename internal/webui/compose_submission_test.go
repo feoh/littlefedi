@@ -63,6 +63,38 @@ func TestComposerRendersAFreshTokenEachTime(t *testing.T) {
 	}
 }
 
+// Drafts are autosaved per account and composer context (app.js initDraft);
+// edit and redraft always start from the post itself.
+func TestComposerDraftKeys(t *testing.T) {
+	b, alice, form := composeFixture(t)
+	b.post("/statuses", form)
+	statuses, err := b.store.GetAccountStatuses(context.Background(), alice.ID, alice.ID, nil, nil, nil, 1, false, false, false, false)
+	if err != nil || len(statuses) != 1 {
+		t.Fatalf("statuses = %v, %v", statuses, err)
+	}
+	id := statuses[0].ID
+	draftKey := regexp.MustCompile(`data-draft-key="([^"]*)"`)
+	for path, want := range map[string]string{
+		"/":                            alice.ID + ":new",
+		"/@alice/" + id:                alice.ID + ":reply:" + id,
+		"/statuses/" + id + "/edit":    "",
+		"/statuses/" + id + "/redraft": "",
+	} {
+		resp, body := b.get(path)
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body, `x-data="composerState"`) {
+			t.Errorf("GET %s = %d without a composer", path, resp.StatusCode)
+			continue
+		}
+		got := ""
+		if m := draftKey.FindStringSubmatch(body); m != nil {
+			got = m[1]
+		}
+		if got != want {
+			t.Errorf("GET %s: draft key %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestComposeRetryAfterSuccessPostsOnce(t *testing.T) {
 	b, alice, form := composeFixture(t)
 	req := func() *http.Response {

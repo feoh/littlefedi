@@ -47,6 +47,9 @@
 		  data-media-limit="{{T "composer.media_limit" (maxMedia)}}"
 		  data-media-drop-help="{{T "composer.media_drop_help"}}"
 		  data-initial-html="{{.DraftHTML}}"
+		  {{/* Fork: autosaved drafts, one per account and composer context.
+		       Edit and redraft always start from the post itself. */}}
+		  {{if not (or $editing $redrafting)}}data-draft-key="{{.Account.ID}}:{{if $inReplyToID}}reply:{{$inReplyToID}}{{else if $quoteOf}}quote:{{$quoteOf.ID}}{{else}}new{{end}}"{{end}}
 		  data-is-blog-post="{{if $draftIsBlogPost}}1{{end}}"
 		  data-start-expanded="{{if $startExpanded}}1{{end}}"
 		  data-initial-markdown="{{if $draftMarkdown}}1{{end}}"

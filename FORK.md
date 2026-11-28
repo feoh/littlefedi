@@ -50,6 +50,12 @@ replace the tree on `upstream` with its contents, commit and tag it, and merge
   and redrafts. A failed attempt frees its token for another try, and a
   page restored from history that submits different text posts normally.
   Tokens are kept for a day (fork migration 9003).
+- The composer saves what you are writing (text, visual editor content,
+  content warning and visibility) in the browser as you type, and brings it
+  back after a reload, a failed post or leaving the page. A new post, each
+  reply and each quote keep separate drafts, per account. A draft is
+  cleared when its post succeeds and dropped after three days. Edit and
+  redraft always open with the post itself.
 - Streamed posts wait while you are writing in a composer (focus is in it, or
   your last click or tap was), so the editor no longer jumps away when one
   arrives. They are added once you click, tap or tab elsewhere.
