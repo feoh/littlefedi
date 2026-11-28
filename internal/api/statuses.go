@@ -147,6 +147,14 @@ func (h *Handler) StatusCreate(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// Fork: a repeat of an Idempotency-Key gets the first request's result
+	// (status_idempotency.go). Claimed after validation, before anything is
+	// created.
+	idempotency, handled := h.claimStatusIdempotency(w, r, account)
+	if handled {
+		return
+	}
+	defer idempotency.release(r.Context())
 	if raw := params.First("scheduled_at"); raw != "" {
 		scheduledAt, parseErr := time.Parse(time.RFC3339, raw)
 		if parseErr != nil {
@@ -158,6 +166,7 @@ func (h *Handler) StatusCreate(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
+		idempotency.finish(r.Context(), idempotentScheduledPrefix+scheduled.ID)
 		writeAPIJSON(w, http.StatusOK, h.scheduledStatusEntity(scheduled))
 		return
 	}
@@ -167,6 +176,7 @@ func (h *Handler) StatusCreate(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusInternalServerError, "error creating status")
 		return
 	}
+	idempotency.finish(r.Context(), idempotentStatusPrefix+created.ID)
 	h.app.EnrichStatus(r.Context(), created, account)
 
 	slog.Info("api: status created", "id", created.ID)

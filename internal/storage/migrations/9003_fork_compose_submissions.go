@@ -11,7 +11,8 @@ import (
 // error returns the first attempt's result instead of posting twice.
 // location is empty while the first attempt is still running and holds its
 // redirect target once it has succeeded. Housekeeping deletes rows after a
-// day.
+// day. The client API stores Idempotency-Key headers here too, with tokens
+// prefixed "api:" (internal/api/status_idempotency.go).
 func init() {
 	Migrations.MustRegister(func(ctx context.Context, db *bun.DB) error {
 		_, err := db.ExecContext(ctx, `CREATE TABLE compose_submissions (

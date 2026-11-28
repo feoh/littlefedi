@@ -83,6 +83,13 @@ replace the tree on `upstream` with its contents, commit and tag it, and merge
 - Notification lists (both the v1 and grouped v2 APIs) include Mastodon's
   pagination links for fetching older notifications and refreshing for newer
   ones, preserving notification-type filters across pages.
+- `POST /api/v1/statuses` honours Mastodon's `Idempotency-Key` header: a
+  repeat of a key gets the status (or scheduled status) the first request
+  made, with 200, instead of a second post; a 404 if that post has since
+  been deleted. As in Mastodon the key alone decides, per account. A repeat
+  that arrives while the first request is still running waits up to 15
+  seconds for it, then gets a 409. Keys are kept for a day (Mastodon keeps
+  them an hour), in the table the web composer's tokens use.
 - The client API adds `GET /api/v1/accounts?id[]=`, `/api/v1/accounts/lookup`
   and `/api/v1/accounts/familiar_followers`, which Mastodon for iOS uses.
 - The OAuth consent page also answers at `/oauth/authorize/`, with a
