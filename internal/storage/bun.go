@@ -847,6 +847,10 @@ func (s *bunStorage) PruneExpiredData(ctx context.Context, now, remoteCutoff, me
 		if result.Instances, err = deleted(`DELETE FROM instances WHERE id IN (SELECT i.id FROM instances i WHERE i.suspended = FALSE AND i.updated_at < ? AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.domain = i.domain) ORDER BY i.updated_at LIMIT ?)`, remoteCutoff, limit); err != nil {
 			return err
 		}
+		// Fork: a composer retry comes within minutes; keep a day.
+		if result.ComposeSubmissions, err = deleted(`DELETE FROM compose_submissions WHERE created_at < ?`, now.UTC().Add(-24*time.Hour)); err != nil {
+			return err
+		}
 		return nil
 	})
 	return result, err

@@ -65,6 +65,7 @@
 		  data-emoji-none="{{T "composer.emoji_none"}}"
 		  data-emoji-labels="recent={{T "composer.emoji_recent"}}|smileys={{T "composer.emoji_group_smileys"}}|people={{T "composer.emoji_group_people"}}|nature={{T "composer.emoji_group_nature"}}|food={{T "composer.emoji_group_food"}}|travel={{T "composer.emoji_group_travel"}}|activity={{T "composer.emoji_group_activity"}}|objects={{T "composer.emoji_group_objects"}}|symbols={{T "composer.emoji_group_symbols"}}|flags={{T "composer.emoji_group_flags"}}">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        {{if not $editing}}<input type="hidden" name="compose_token" value="{{composeToken}}">{{end}}
         <input type="hidden" name="editor_mode" :value="editableMode()">
         <input type="hidden" name="wysiwyg_html" x-ref="wysiwygInput">
         {{if $redrafting}}<input type="hidden" name="redraft_status_id" value="{{$redrafting}}">{{end}}

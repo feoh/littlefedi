@@ -464,6 +464,7 @@ func (h *Handler) loadTemplates() {
 		"replyMentions":              replyMentions,
 		"maxMedia":                   h.maxMedia,
 		"maxStatusChars":             h.maxStatusChars,
+		"composeToken":               newComposeToken, // fork
 		"blogEnabled":                h.blogAllowed,
 		"publicLocalTimelineEnabled": h.publicLocalTimelineEnabled,
 		"publicBlogDirectoryEnabled": h.publicBlogDirectoryEnabled,

@@ -30,6 +30,7 @@ type PruneExpiredDataResult struct {
 	PasswordResets, EmailVerifications, Filters          int64
 	AccountExports, AccountImports, OrphanAccountImports int64
 	Tags, Emojis, Instances                              int64
+	ComposeSubmissions                                   int64 // fork
 }
 
 // Storage is the persistence boundary for every domain entity.
@@ -206,6 +207,11 @@ type Storage interface {
 	// Housekeeping queries
 	GetRemoteStatusesOlderThan(ctx context.Context, days int, limit int) ([]*models.Status, error)
 	PruneExpiredData(ctx context.Context, now, remoteCutoff, metadataCutoff time.Time, limit int) (PruneExpiredDataResult, error)
+
+	// Fork: idempotent web composer submissions (compose_submission.go).
+	ClaimComposeSubmission(ctx context.Context, sub *models.ComposeSubmission, staleBefore time.Time) (bool, *models.ComposeSubmission, error)
+	CompleteComposeSubmission(ctx context.Context, accountID, token, location string) error
+	ReleaseComposeSubmission(ctx context.Context, accountID, token string) error
 	GetOrphanedRemoteAccounts(ctx context.Context, seenBefore time.Time, limit int) ([]*models.Account, error)
 	// GetLocalStatusesOlderThanForAccount returns statuses for a specific account older than the given days
 	// with fewer than minLikes likes and minBoosts boosts. Pass 0 for a threshold to disable it.

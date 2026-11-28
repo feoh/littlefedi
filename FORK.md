@@ -42,6 +42,14 @@ replace the tree on `upstream` with its contents, commit and tag it, and merge
   the account to it, returning to the profile. Upstream only linked to the
   lists page, and only when you had no lists. It uses the lists page's
   defaults (replies to list members, not exclusive).
+- Pressing Post again after a network error never posts twice. Each
+  rendered composer carries a one-time token; a repeat of a submission that
+  went through redirects to its result, and one that arrives while the first
+  is still being processed waits for it (up to 15 seconds, then says the
+  post is still being sent). This covers attachments, polls, scheduled posts
+  and redrafts. A failed attempt frees its token for another try, and a
+  page restored from history that submits different text posts normally.
+  Tokens are kept for a day (fork migration 9003).
 - Streamed posts wait while you are writing in a composer (focus is in it, or
   your last click or tap was), so the editor no longer jumps away when one
   arrives. They are added once you click, tap or tab elsewhere.

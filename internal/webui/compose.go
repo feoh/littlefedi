@@ -43,6 +43,15 @@ func (h *Handler) ComposeStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Fork: a repeat of a submission gets the first attempt's result
+	// (compose_submission.go). Claimed before anything is created, media
+	// included, and before the redraft check, which fails once the first
+	// attempt has replaced the original.
+	claim, handled := h.claimComposeSubmission(w, r, account, statusSource)
+	if handled {
+		return
+	}
+	defer claim.release(r.Context())
 	spoilerText := r.FormValue("spoiler_text")
 	visibility := r.FormValue("visibility")
 	inReplyToID := r.FormValue("in_reply_to_id")
@@ -164,7 +173,7 @@ func (h *Handler) ComposeStatus(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 			return
 		}
-		http.Redirect(w, r, "/scheduled", http.StatusFound)
+		claim.finish(w, r, "/scheduled", http.StatusFound)
 		return
 	}
 
@@ -177,7 +186,7 @@ func (h *Handler) ComposeStatus(w http.ResponseWriter, r *http.Request) {
 	if redraftOriginal != nil {
 		if err := h.app.DeleteStatus(r.Context(), account, redraftOriginal.ID); err != nil {
 			slog.Error("webui: redraft delete error", "old_status", redraftOriginal.ID, "new_status", created.ID, "error", err)
-			http.Redirect(w, r, "/statuses/"+created.ID+"/redraft-error?original="+url.QueryEscape(redraftOriginal.ID), http.StatusSeeOther)
+			claim.finish(w, r, "/statuses/"+created.ID+"/redraft-error?original="+url.QueryEscape(redraftOriginal.ID), http.StatusSeeOther)
 			return
 		}
 		if redraftOriginal.BlogSlug != "" {
@@ -185,14 +194,14 @@ func (h *Handler) ComposeStatus(w http.ResponseWriter, r *http.Request) {
 				slog.Error("webui: redraft blog slug restore error", "status", created.ID, "error", err)
 			}
 		}
-		http.Redirect(w, r, "/@"+account.Username+"/"+created.ID, http.StatusSeeOther)
+		claim.finish(w, r, "/@"+account.Username+"/"+created.ID, http.StatusSeeOther)
 		return
 	}
 
 	// Redirect back to the referrer (home, thread, or profile)
 	// hx-boost on body will make this feel smooth via AJAX
 	redirectTo := safeReturnPath(r, r.Referer(), "/")
-	http.Redirect(w, r, redirectTo, http.StatusFound)
+	claim.finish(w, r, redirectTo, http.StatusFound)
 }
 
 // parseComposerLocalTime reads a composer datetime-local field plus an
