@@ -999,6 +999,7 @@
   "a11y.loading": "Cargando…",
   "a11y.request_failed": "La solicitud ha fallado.",
   "a11y.network_error": "Error de red, inténtalo de nuevo.",
+  "a11y.post_retrying": "Error de red. Reintentando publicar…",
   "a11y.post_deleted": "Publicación eliminada.",
   "a11y.new_posts": "Nuevas publicaciones al principio de la cronología.",
   "a11y.new_notifications": "Nuevas notificaciones al principio de la lista.",

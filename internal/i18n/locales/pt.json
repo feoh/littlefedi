@@ -999,6 +999,7 @@
   "a11y.loading": "Carregando…",
   "a11y.request_failed": "A solicitação falhou.",
   "a11y.network_error": "Erro de rede, tente novamente.",
+  "a11y.post_retrying": "Erro de rede. Tentando publicar novamente…",
   "a11y.post_deleted": "Publicação excluída.",
   "a11y.new_posts": "Novas publicações no topo da linha do tempo.",
   "a11y.new_notifications": "Novas notificações no topo da lista.",

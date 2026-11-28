@@ -999,6 +999,7 @@
   "a11y.loading": "Caricamento…",
   "a11y.request_failed": "Richiesta non riuscita.",
   "a11y.network_error": "Errore di rete, riprova.",
+  "a11y.post_retrying": "Errore di rete. Nuovo tentativo di pubblicazione…",
   "a11y.post_deleted": "Post eliminato.",
   "a11y.new_posts": "Nuovi post in cima alla timeline.",
   "a11y.new_notifications": "Nuove notifiche in cima all'elenco.",

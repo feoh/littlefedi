@@ -999,6 +999,7 @@
   "a11y.loading": "Wird geladen…",
   "a11y.request_failed": "Anfrage fehlgeschlagen.",
   "a11y.network_error": "Netzwerkfehler, bitte erneut versuchen.",
+  "a11y.post_retrying": "Netzwerkfehler. Beitrag wird erneut gesendet …",
   "a11y.post_deleted": "Beitrag gelöscht.",
   "a11y.new_posts": "Neue Beiträge am Anfang der Timeline.",
   "a11y.new_notifications": "Neue Benachrichtigungen am Anfang der Liste.",

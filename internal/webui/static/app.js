@@ -324,6 +324,15 @@
 				},
 
 				prepareComposerSubmit(event) {
+					// Fork: while a failed post waits for its automatic retry,
+					// or the retry is out, nothing else is sent (Ctrl+Enter
+					// included; the buttons are disabled).
+					const retry = this.$root.dataset.postRetry;
+					if (retry === 'waiting' || retry === 'sent') {
+						event.preventDefault();
+						return;
+					}
+					if (retry === 'resending') this.$root.dataset.postRetry = 'sent';
 					this.editorError = '';
 					// Saved now, so a failed post keeps it; cleared once the
 					// post succeeds (the htmx:afterRequest listener below).
@@ -2076,7 +2085,52 @@
                 const body = (xhr && xhr.responseText) || '';
                 showToast(type.indexOf('text/plain') === 0 && body.length < 300 ? body : '');
             });
-            document.addEventListener('htmx:sendError', function() {
+            // Fork: a composer post that got no response at all is sent once
+            // more after a second. Browsers never resend a POST themselves,
+            // and the usual cause, a connection the network silently dropped,
+            // is gone by then. Only a form carrying a compose token is
+            // retried: the server answers a repeat of a post that did go
+            // through with its result instead of posting it twice.
+            // form.dataset.postRetry is 'waiting' until the retry is sent,
+            // 'resending' while prepareComposerSubmit lets it through, then
+            // 'sent' until it has an answer.
+            function retryableComposer(event) {
+                const config = event.detail && event.detail.requestConfig;
+                const form = config && config.elt;
+                if (!form || !form.matches || !form.matches('form[action="/statuses"]')) return null;
+                const token = form.elements.compose_token;
+                return token && token.value ? form : null;
+            }
+            function setComposerBusy(form, busy) {
+                form.querySelectorAll('[type="submit"]').forEach(button => { button.disabled = busy; });
+            }
+            function endComposerRetry(form) {
+                delete form.dataset.postRetry;
+                setComposerBusy(form, false);
+            }
+            document.addEventListener('htmx:afterRequest', function(event) {
+                const form = retryableComposer(event);
+                const xhr = event.detail && event.detail.xhr;
+                // A request with no response ends in sendError, handled below.
+                if (form && form.dataset.postRetry === 'sent' && xhr && xhr.status !== 0) endComposerRetry(form);
+            });
+            document.addEventListener('htmx:sendError', function(event) {
+                const form = retryableComposer(event);
+                if (form && !form.dataset.postRetry) {
+                    form.dataset.postRetry = 'waiting';
+                    setComposerBusy(form, true);
+                    showToast(uiString('postRetrying', 'Network error. Trying to post again…'));
+                    setTimeout(function() {
+                        if (!form.isConnected) return;
+                        form.dataset.postRetry = 'resending';
+                        form.requestSubmit();
+                        // A submit that prepareComposerSubmit held back (a
+                        // video poster still rendering) resubmits itself later.
+                        if (form.dataset.postRetry === 'resending') form.dataset.postRetry = 'sent';
+                    }, 1000);
+                    return;
+                }
+                if (form) endComposerRetry(form);
                 showToast(uiString('networkError', 'Network error, please try again.'));
             });
         })();

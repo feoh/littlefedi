@@ -999,6 +999,7 @@
   "a11y.loading": "Loading…",
   "a11y.request_failed": "Request failed.",
   "a11y.network_error": "Network error, please try again.",
+  "a11y.post_retrying": "Network error. Trying to post again…",
   "a11y.post_deleted": "Post deleted.",
   "a11y.new_posts": "New posts arrived at the top of the timeline.",
   "a11y.new_notifications": "New notifications arrived at the top of the list.",

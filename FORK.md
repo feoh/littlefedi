@@ -49,7 +49,10 @@ replace the tree on `upstream` with its contents, commit and tag it, and merge
   post is still being sent). This covers attachments, polls, scheduled posts
   and redrafts. A failed attempt frees its token for another try, and a
   page restored from history that submits different text posts normally.
-  Tokens are kept for a day (fork migration 9003).
+  Tokens are kept for a day (fork migration 9003). A post that gets no
+  response at all is sent once more after a second, with the same token,
+  while the Post button is disabled and a notice says it is retrying; if
+  that fails too, the usual network error shows and the text stays.
 - The composer saves what you are writing (text, visual editor content,
   content warning and visibility) in the browser as you type, and brings it
   back after a reload, a failed post or leaving the page. A new post, each

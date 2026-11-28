@@ -999,6 +999,7 @@
   "a11y.loading": "Chargement…",
   "a11y.request_failed": "La requête a échoué.",
   "a11y.network_error": "Erreur réseau, veuillez réessayer.",
+  "a11y.post_retrying": "Erreur réseau. Nouvelle tentative de publication…",
   "a11y.post_deleted": "Message supprimé.",
   "a11y.new_posts": "Nouveaux messages en haut du fil.",
   "a11y.new_notifications": "Nouvelles notifications en haut de la liste.",
