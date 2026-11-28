@@ -37,7 +37,14 @@ const statusSearchMinRunes = 3
 var (
 	statusSearchDenseMatches  = 20000
 	statusSearchBackfillBatch = 1000
-	statusSearchBackfillPause = 50 * time.Millisecond
+	// The pause between batches is as long as a batch's write on production
+	// (about 0.25 s), so the instance's own transactions see the backfill
+	// commit at most a few times a second.
+	statusSearchBackfillPause = 250 * time.Millisecond
+	// After the database was busy the backfill waits statusSearchBackfillBusyWait
+	// per consecutive failure, up to statusSearchBackfillMaxWait.
+	statusSearchBackfillBusyWait = time.Second
+	statusSearchBackfillMaxWait  = 30 * time.Second
 )
 
 var searchWhitespace = regexp.MustCompile(`\s+`)
@@ -163,46 +170,65 @@ func (s *bunStorage) BackfillStatusSearch(ctx context.Context) error {
 	}
 	started := time.Now()
 	slog.Info("storage: indexing statuses for search", "resume_after", cursor)
-	indexed := 0
+	indexed, busy := 0, 0
 	for {
-		var last string
-		var n int
-		err := s.runInTx(ctx, func(ctx context.Context, tx bun.Tx) error {
-			var ids []string
-			if err := tx.NewSelect().Table("statuses").Column("id").
-				Where("id > ?", cursor).Order("id").Limit(statusSearchBackfillBatch).
-				Scan(ctx, &ids); err != nil {
-				return err
+		last, n, err := s.backfillStatusSearchBatch(ctx, cursor)
+		pause := statusSearchBackfillPause
+		switch {
+		case err != nil && isSQLiteBusy(err) && ctx.Err() == nil:
+			// The instance's own writes come first: wait and try the batch
+			// again rather than give up.
+			busy++
+			pause = min(time.Duration(busy)*statusSearchBackfillBusyWait, statusSearchBackfillMaxWait)
+			if busy%10 == 1 {
+				slog.Warn("storage: status search indexing waiting for the database", "attempts", busy, "error", err)
 			}
-			n = len(ids)
-			if n == 0 {
-				_, err := tx.ExecContext(ctx, `UPDATE status_search_state SET done = TRUE WHERE id = 1`)
-				return err
-			}
-			last = ids[n-1]
-			if _, err := tx.ExecContext(ctx, statusSearchBackfillSQL, cursor, last); err != nil {
-				return err
-			}
-			_, err := tx.ExecContext(ctx, `UPDATE status_search_state SET cursor = ? WHERE id = 1`, last)
+		case err != nil:
 			return err
-		})
-		if err != nil {
-			return err
-		}
-		if n == 0 {
+		case n == 0:
 			slog.Info("storage: status search index ready", "statuses", indexed, "duration", time.Since(started).Round(time.Second))
 			return nil
-		}
-		cursor = last
-		indexed += n
-		if indexed%(100*statusSearchBackfillBatch) == 0 {
-			slog.Info("storage: indexing statuses for search", "done", indexed)
+		default:
+			busy = 0
+			cursor = last
+			indexed += n
+			if indexed%(100*statusSearchBackfillBatch) == 0 {
+				slog.Info("storage: indexing statuses for search", "done", indexed)
+			}
 		}
 		// Leave room between batches for the writes the instance is serving.
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(statusSearchBackfillPause):
+		case <-time.After(pause):
 		}
 	}
+}
+
+// backfillStatusSearchBatch indexes the next batch of statuses after cursor
+// and returns the last id it covered and how many statuses it looked at, or
+// marks the index ready when none are left. Each write is its own statement:
+// a transaction that read first could not take the write lock once another
+// writer had committed (SQLITE_BUSY, which the busy timeout does not wait
+// out), and the insert is idempotent, so a batch whose cursor update fails is
+// simply redone.
+func (s *bunStorage) backfillStatusSearchBatch(ctx context.Context, cursor string) (string, int, error) {
+	var ids []string
+	if err := s.db.NewSelect().Table("statuses").Column("id").
+		Where("id > ?", cursor).Order("id").Limit(statusSearchBackfillBatch).
+		Scan(ctx, &ids); err != nil {
+		return "", 0, err
+	}
+	if len(ids) == 0 {
+		_, err := s.db.ExecContext(ctx, `UPDATE status_search_state SET done = TRUE WHERE id = 1`)
+		return "", 0, err
+	}
+	last := ids[len(ids)-1]
+	if _, err := s.db.ExecContext(ctx, statusSearchBackfillSQL, cursor, last); err != nil {
+		return "", 0, err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE status_search_state SET cursor = ? WHERE id = 1`, last); err != nil {
+		return "", 0, err
+	}
+	return last, len(ids), nil
 }

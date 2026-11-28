@@ -15,8 +15,13 @@ import (
 
 func newSearchTestStore(t *testing.T) *bunStorage {
 	t.Helper()
-	dsn := filepath.Join(t.TempDir(), "littlefedi.db") +
-		"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)"
+	return newSearchTestStoreWithTimeout(t, 10000)
+}
+
+func newSearchTestStoreWithTimeout(t *testing.T, busyTimeoutMillis int) *bunStorage {
+	t.Helper()
+	dsn := filepath.Join(t.TempDir(), "littlefedi.db") + fmt.Sprintf(
+		"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(%d)&_pragma=foreign_keys(1)", busyTimeoutMillis)
 	store, err := NewBunStorage(dsn, 4, 4, false)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -298,5 +303,62 @@ func TestBackfillStatusSearch(t *testing.T) {
 	// Running it again once ready does nothing.
 	if err := s.BackfillStatusSearch(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// On production the first backfill stopped for good on SQLITE_BUSY while the
+// instance was writing. It has to wait for the database instead.
+func TestBackfillStatusSearchWaitsOutABusyDatabase(t *testing.T) {
+	ctx := context.Background()
+	s := newSearchTestStoreWithTimeout(t, 20)
+	alice := searchTestAccount(t, s, "alice")
+	for i := range 4 {
+		searchTestStatus(t, s, alice, fmt.Sprintf("<p>busy %d</p>", i), nil)
+	}
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM status_search_ids; UPDATE status_search_state SET done = FALSE, cursor = ''"); err != nil {
+		t.Fatal(err)
+	}
+
+	old := []time.Duration{statusSearchBackfillPause, statusSearchBackfillBusyWait, statusSearchBackfillMaxWait}
+	oldBatch := statusSearchBackfillBatch
+	statusSearchBackfillBatch = 1
+	statusSearchBackfillPause, statusSearchBackfillBusyWait, statusSearchBackfillMaxWait = 0, 10*time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() {
+		statusSearchBackfillBatch = oldBatch
+		statusSearchBackfillPause, statusSearchBackfillBusyWait, statusSearchBackfillMaxWait = old[0], old[1], old[2]
+	})
+
+	// Another connection holds the write lock well past the busy timeout.
+	holder, err := s.sqldb.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	if _, err := holder.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.BackfillStatusSearch(ctx) }()
+	select {
+	case err := <-done:
+		t.Fatalf("backfill returned while the database was locked: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if _, err := holder.ExecContext(ctx, "COMMIT"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("BackfillStatusSearch: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("backfill did not finish after the lock was released")
+	}
+	if !s.statusSearchReady(ctx) {
+		t.Fatal("index not ready after the backfill")
+	}
+	if got := searchIDs(t, s, "busy", ""); len(got) != 4 {
+		t.Errorf("found %d statuses after the backfill, want 4", len(got))
 	}
 }
