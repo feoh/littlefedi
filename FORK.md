@@ -59,6 +59,12 @@ replace the tree on `upstream` with its contents, commit and tag it, and merge
   reply and each quote keep separate drafts, per account. A draft is
   cleared when its post succeeds and dropped after three days. Edit and
   redraft always open with the post itself.
+- A profile's notify bell shows whether it is on. On, it is a filled accent
+  button with a solid bell, and the profile's details carry a "Post
+  notifications on" badge; off, it is a grey outline. Upstream drew both
+  the same apart from the bell's colour, which some themes made identical.
+  Toggling the bell returns to the profile with a message confirming the
+  change.
 - Streamed posts wait while you are writing in a composer (focus is in it, or
   your last click or tap was), so the editor no longer jumps away when one
   arrives. They are added once you click, tap or tab elsewhere.

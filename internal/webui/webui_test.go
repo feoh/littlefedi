@@ -293,3 +293,44 @@ func TestProfileCreateListRefusals(t *testing.T) {
 		t.Error("an unknown list_error value produced a message")
 	}
 }
+
+func TestProfileBellShowsState(t *testing.T) {
+	ctx := context.Background()
+	b, alice, bob, csrf, profile := listMenuFixture(t, true)
+	if strings.Contains(profile, "bell-on") || strings.Contains(profile, "Post notifications on") {
+		t.Fatal("a fresh follow renders the bell as on")
+	}
+
+	resp, _ := b.post("/accounts/"+bob.ID+"/notify", url.Values{"csrf_token": {csrf}, "notify": {"true"}, "from_profile": {"1"}})
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/@bob?notify=on" {
+		t.Fatalf("bell on = %d to %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if f, err := b.store.GetFollowByPair(ctx, alice.ID, bob.ID); err != nil || !f.Notify {
+		t.Fatalf("notify not stored: %v", err)
+	}
+	_, profile = b.get("/@bob?notify=on")
+	profile = html.UnescapeString(profile)
+	for _, want := range []string{"follow-btn follow bell-btn bell-on", "Post notifications on", "You'll get a notification whenever @bob posts."} {
+		if !strings.Contains(profile, want) {
+			t.Errorf("profile with the bell on lacks %q", want)
+		}
+	}
+	// Coming back later, without the confirmation, still shows the state.
+	if _, later := b.get("/@bob"); !strings.Contains(later, "bell-on") || !strings.Contains(later, "Post notifications on") || strings.Contains(html.UnescapeString(later), "You'll get a notification") {
+		t.Error("a later visit does not show the bell as on, or repeats the confirmation")
+	}
+	// A stale ?notify=off does not contradict the stored state.
+	if _, stale := b.get("/@bob?notify=off"); strings.Contains(html.UnescapeString(stale), "You won't get notifications") {
+		t.Error("a stale notify=off showed a confirmation while the bell is on")
+	}
+
+	resp, _ = b.post("/accounts/"+bob.ID+"/notify", url.Values{"csrf_token": {csrf}, "notify": {"false"}, "from_profile": {"1"}})
+	if resp.Header.Get("Location") != "/@bob?notify=off" {
+		t.Fatalf("bell off redirected to %q", resp.Header.Get("Location"))
+	}
+	_, profile = b.get("/@bob?notify=off")
+	profile = html.UnescapeString(profile)
+	if strings.Contains(profile, "bell-on") || strings.Contains(profile, "Post notifications on") || !strings.Contains(profile, "You won't get notifications when @bob posts any more.") {
+		t.Error("profile with the bell off shows the wrong state or no confirmation")
+	}
+}

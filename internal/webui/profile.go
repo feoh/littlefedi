@@ -356,6 +356,7 @@ func (h *Handler) buildProfileData(r *http.Request, account *models.Account, vie
 		Lists:          lists,
 		ListAdded:      r.URL.Query().Get("list_added") == "1",
 		ListError:      profileListErrors[r.URL.Query().Get("list_error")],
+		NotifyChanged:  notifyChangedMessage(r.URL.Query().Get("notify"), isFollowing, isNotifying),
 		Handle:         handle,
 		PinnedStatuses: pinnedStatuses,
 		Statuses:       statuses,
@@ -989,7 +990,34 @@ func (h *Handler) NotifyAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// From the profile page, land back on it with a confirmation of the
+	// new state, since the bell's own change is easy to miss.
+	if r.FormValue("from_profile") == "1" {
+		if target, err := h.store.GetAccount(r.Context(), targetID); err == nil {
+			state := "off"
+			if notify {
+				state = "on"
+			}
+			http.Redirect(w, r, accountPath(target)+"?notify="+state, http.StatusFound)
+			return
+		}
+	}
 	h.redirectBack(w, r)
+}
+
+// notifyChangedMessage returns the locale key confirming the bell toggle that
+// redirected to the profile with ?notify=on|off. A value that no longer
+// matches the stored state (a stale or hand-edited URL) shows nothing.
+func notifyChangedMessage(param string, following, notifying bool) string {
+	switch {
+	case !following:
+		return ""
+	case param == "on" && notifying:
+		return "profile.notify_enabled"
+	case param == "off" && !notifying:
+		return "profile.notify_disabled"
+	}
+	return ""
 }
 
 // redirectBack returns the user to the page they acted from (falling back to the

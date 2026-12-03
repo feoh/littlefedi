@@ -801,6 +801,13 @@
         .follow-btn.following{background:var(--surface);color:var(--accent)}
         .follow-btn.following:hover{background:var(--like-soft);border-color:var(--like);color:var(--like)}
         .follow-btn:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+        /* Notify bell: off is a quiet outline, on reuses the accent "follow"
+           fill (so every theme styles it) with a solid bell. */
+        .follow-btn.bell-btn:not(.bell-on){background:var(--surface);color:var(--muted)}
+        .follow-btn.bell-btn:not(.bell-on):hover{color:var(--accent)}
+        .follow-btn.bell-on .icon{fill:currentColor}
+        .relationship-badge.bell-badge{color:var(--accent);border-color:var(--accent)}
+        .relationship-badge.bell-badge .icon{fill:currentColor;width:.85rem;height:.85rem}
         .copy-link-action{min-width:44px;min-height:44px;justify-content:center}
         .relationship-badge{display:inline-flex;align-items:center;gap:.3rem;padding:.25rem .55rem;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);font-size:.72rem;font-weight:650;white-space:nowrap}
 

@@ -1475,6 +1475,7 @@ type ProfileData struct {
 	Lists          []*models.List
 	ListAdded      bool
 	ListError      string
+	NotifyChanged  string // locale key confirming a bell toggle, or ""
 	PinnedStatuses []*models.Status
 	Statuses       []*models.Status
 	StatusesCount  int
